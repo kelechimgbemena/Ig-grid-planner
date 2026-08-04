@@ -64,6 +64,8 @@
   .status-dot.idea{background:var(--idea);} .status-dot.draft{background:var(--draft);}
   .status-dot.scheduled{background:var(--scheduled);} .status-dot.live{background:var(--live);}
   .tile .video-icon{position:absolute;top:6px;right:6px;color:#fff;font-size:14px;text-shadow:0 0 3px rgba(0,0,0,.6);}
+  .tile .pin-icon{position:absolute;bottom:6px;left:6px;font-size:13px;text-shadow:0 0 3px rgba(0,0,0,.6);transform:rotate(-20deg);}
+  .tile-actions .pin-btn{color:inherit;}
   .tile .tile-actions{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:4px;padding:5px;background:linear-gradient(transparent,rgba(0,0,0,.45));opacity:0;transition:opacity .15s;}
   .tile:hover .tile-actions{opacity:1;}
   .tile-actions button{border:none;background:rgba(255,255,255,.9);color:var(--ig-black);width:22px;height:22px;border-radius:50%;font-size:11px;cursor:pointer;}
@@ -577,10 +579,34 @@
   document.getElementById('addHighlightBtn').addEventListener('click', addHighlight);
 
   // ---- grid ----
+  var MAX_PINS = 3;
+
+  function togglePin(idx){
+    var post = state.posts[idx];
+    if(!post.pinned){
+      var pinnedCount = state.posts.filter(function(p){ return p.pinned; }).length;
+      if(pinnedCount >= MAX_PINS){
+        alert('You can only pin up to '+MAX_PINS+' posts, just like real Instagram. Unpin one first.');
+        return;
+      }
+    }
+    post.pinned = !post.pinned;
+    render(); save(true);
+  }
+
+  function getDisplayOrder(){
+    // pinned posts (in their stored relative order) float to the front, capped at MAX_PINS
+    var pinned = state.posts.map(function(p, i){ return i; }).filter(function(i){ return state.posts[i].pinned; }).slice(0, MAX_PINS);
+    var rest = state.posts.map(function(p, i){ return i; }).filter(function(i){ return pinned.indexOf(i) === -1; });
+    return pinned.concat(rest);
+  }
+
   function render(){
     grid.innerHTML = '';
-    var slots = Math.max(9, Math.ceil((state.posts.length+1)/3)*3);
-    state.posts.forEach(function(post, idx){
+    var order = getDisplayOrder();
+    var slots = Math.max(9, Math.ceil((order.length+1)/3)*3);
+    order.forEach(function(idx){
+      var post = state.posts[idx];
       var tile = document.createElement('div');
       tile.className = 'tile';
       tile.draggable = true;
@@ -589,7 +615,9 @@
       tile.innerHTML = media +
         '<div class="status-dot '+post.status+'"></div>' +
         (isVideo(post.url) ? '<div class="video-icon">▶</div>' : '') +
-        '<div class="tile-actions"><button class="edit-btn">✎</button><button class="del-btn">✕</button></div>';
+        (post.pinned ? '<div class="pin-icon">📌</div>' : '') +
+        '<div class="tile-actions"><button class="pin-btn" title="'+(post.pinned?'Unpin':'Pin to top')+'">📌</button><button class="edit-btn">✎</button><button class="del-btn">✕</button></div>';
+      tile.querySelector('.pin-btn').addEventListener('click', function(e){ e.stopPropagation(); togglePin(idx); });
       tile.querySelector('.edit-btn').addEventListener('click', function(e){ e.stopPropagation(); editPost(idx); });
       tile.querySelector('.del-btn').addEventListener('click', function(e){ e.stopPropagation(); deletePost(idx); });
       tile.addEventListener('dragstart', function(){ dragSrcIndex = idx; tile.classList.add('dragging'); });
@@ -631,7 +659,7 @@
       });
       grid.appendChild(tile);
     });
-    for(var i = state.posts.length; i < slots; i++){
+    for(var i = order.length; i < slots; i++){
       var empty = document.createElement('div');
       empty.className = 'tile empty'; empty.textContent = '+';
       empty.addEventListener('click', function(){ document.getElementById('f-url').focus(); });
@@ -653,9 +681,10 @@
       var media = isVideo(post.url) ? '<video src="'+post.url+'" muted></video>' : '<img src="'+post.url+'">';
       row.innerHTML =
         '<div class="thumb">'+media+'</div>' +
-        '<div class="info"><div class="t">'+(post.title || post.caption || 'Untitled post')+'</div>' +
+        '<div class="info"><div class="t">'+(post.pinned ? '📌 ' : '')+(post.title || post.caption || 'Untitled post')+'</div>' +
         '<div class="meta">'+(post.status)+(post.date ? ' · '+post.date : '')+'</div></div>' +
-        '<div class="row-actions"><button class="e">✎</button><button class="d">✕</button></div>';
+        '<div class="row-actions"><button class="p">'+(post.pinned?'📌':'📍')+'</button><button class="e">✎</button><button class="d">✕</button></div>';
+      row.querySelector('.p').addEventListener('click', function(){ togglePin(idx); renderPostList(); });
       row.querySelector('.e').addEventListener('click', function(){
         document.querySelector('.panel-tab[data-tab="add"]').click();
         editPost(idx);
