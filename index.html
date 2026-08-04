@@ -64,7 +64,8 @@
   .status-dot.idea{background:var(--idea);} .status-dot.draft{background:var(--draft);}
   .status-dot.scheduled{background:var(--scheduled);} .status-dot.live{background:var(--live);}
   .tile .video-icon{position:absolute;top:6px;right:6px;color:#fff;font-size:14px;text-shadow:0 0 3px rgba(0,0,0,.6);}
-  .tile .pin-icon{position:absolute;bottom:6px;left:6px;font-size:13px;text-shadow:0 0 3px rgba(0,0,0,.6);transform:rotate(-20deg);}
+  .tile .pin-icon{position:absolute;bottom:6px;left:6px;filter:drop-shadow(0 0 2px rgba(0,0,0,.6));}
+  .tile .pin-icon svg{display:block;}
   .tile-actions .pin-btn{color:inherit;}
   .tile .tile-actions{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:4px;padding:5px;background:linear-gradient(transparent,rgba(0,0,0,.45));opacity:0;transition:opacity .15s;}
   .tile:hover .tile-actions{opacity:1;}
@@ -615,7 +616,7 @@
       tile.innerHTML = media +
         '<div class="status-dot '+post.status+'"></div>' +
         (isVideo(post.url) ? '<div class="video-icon">▶</div>' : '') +
-        (post.pinned ? '<div class="pin-icon">📌</div>' : '') +
+        (post.pinned ? '<div class="pin-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="white"><path d="M16 3v6.28l2.55 3.83A1 1 0 0 1 17.7 14.5H13v6l-1 2-1-2v-6H6.3a1 1 0 0 1-.85-1.39L8 9.28V3h8z"/></svg></div>' : '') +
         '<div class="tile-actions"><button class="pin-btn" title="'+(post.pinned?'Unpin':'Pin to top')+'">📌</button><button class="edit-btn">✎</button><button class="del-btn">✕</button></div>';
       tile.querySelector('.pin-btn').addEventListener('click', function(e){ e.stopPropagation(); togglePin(idx); });
       tile.querySelector('.edit-btn').addEventListener('click', function(e){ e.stopPropagation(); editPost(idx); });
