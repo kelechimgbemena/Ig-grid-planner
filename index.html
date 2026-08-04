@@ -56,7 +56,7 @@
   .tab-icon{font-size:18px;display:block;margin-bottom:2px;}
 
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#fff;}
-  .tile{position:relative;aspect-ratio:1/1;background:#efefef;overflow:hidden;cursor:grab;touch-action:none;}
+  .tile{position:relative;aspect-ratio:3/4;background:#efefef;overflow:hidden;cursor:grab;touch-action:none;}
   .tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block;}
   .tile.empty{display:flex;align-items:center;justify-content:center;color:var(--ig-gray);font-size:11px;background:repeating-linear-gradient(45deg,#f5f5f5,#f5f5f5 6px,#fff 6px,#fff 12px);cursor:pointer;}
   .tile.dragging{opacity:.4;} .tile.dragover{outline:2px dashed var(--p-accent);outline-offset:-2px;}
@@ -241,19 +241,30 @@
       <div class="panel-section" id="section-import">
         <h2>Bulk import from your Content Calendar</h2>
         <p style="font-size:12px;opacity:.75;line-height:1.5;margin-top:0;">
-          In Notion, open your Content database as a table, select the rows (and header row), and copy them (<b>⌘/Ctrl + C</b>). Then paste below. Works with columns named <b>Title</b>, <b>Caption</b> or <b>Notes</b>, <b>Status</b>, <b>Date</b> or <b>Publish Date</b>, and <b>Image</b> or <b>URL</b> — matched automatically, in any order. Rows without an image URL will import with a placeholder you can fill in from the Add / Edit tab.
+          In Notion, drag-select a range of cells in your Content database table (click into one cell, then drag across the ones you want) and copy (<b>⌘/Ctrl + C</b>). No header row needed — paste below, then tell us what each column is.
         </p>
         <div class="field">
-          <textarea id="importText" placeholder="Paste your copied Notion rows here..." style="min-height:120px;font-family:monospace;font-size:11.5px;"></textarea>
+          <textarea id="importText" placeholder="Paste your copied Notion cells here..." style="min-height:120px;font-family:monospace;font-size:11.5px;"></textarea>
         </div>
         <div class="btn-row">
-          <button class="btn btn-primary" id="importBtn">Parse & preview</button>
+          <button class="btn btn-primary" id="importBtn">Preview columns</button>
         </div>
         <div id="importPreview" style="margin-top:14px;"></div>
       </div>
 
       <div class="panel-section" id="section-settings">
-        <h2>Planner colours</h2>
+        <h2>Backup your grid</h2>
+        <p style="font-size:12px;opacity:.75;line-height:1.5;margin-top:0;">
+          Your grid only lives in this browser. Export a backup file regularly, or before switching devices/browsers — you can re-import it anytime to restore everything exactly as it was.
+        </p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="exportGridBtn">\u2b07 Export grid (.json)</button>
+          <button class="btn btn-ghost" id="importGridBtn">\u2b06 Import backup</button>
+          <input type="file" id="importGridFile" accept="application/json" style="display:none;">
+        </div>
+        <div class="status-msg" id="backupMsg"></div>
+
+        <h2 style="margin-top:24px;">Planner colours</h2>
         <div class="color-row"><label>Background</label><input type="color" id="c-bg" value="#FAF5EE"></div>
         <div class="color-row"><label>Surface</label><input type="color" id="c-surface" value="#ffffff"></div>
         <div class="color-row"><label>Border</label><input type="color" id="c-border" value="#E4D8CC"></div>
@@ -305,7 +316,7 @@
 
         <p style="font-size:12.5px;font-weight:600;margin-bottom:4px;">Saving your work</p>
         <p style="font-size:12px;opacity:.8;line-height:1.55;margin-top:0;">
-          Everything saves automatically to this browser as you go. Click <b>Save grid</b> any time for peace of mind. Note: your grid is tied to this browser — it won't follow you to a different device or browser unless you're viewing it through the same embedded link.
+          Everything saves automatically to this browser as you go. Your grid is tied to this browser, though — it won't follow you to a different device or browser on its own. Head to <b>Settings</b> to export a backup file you can re-import anytime, anywhere, to restore everything exactly as it was.
         </p>
 
         <p style="font-size:12.5px;font-weight:600;margin-bottom:4px;">Making it yours</p>
@@ -709,15 +720,84 @@
   document.getElementById('cancelBtn').addEventListener('click', resetForm);
   document.getElementById('saveGridBtn').addEventListener('click', function(){ save(false); });
 
-  // ---- bulk import ----
-  function parseDelimitedText(text){
+  // ---- export / import backup ----
+  document.getElementById('exportGridBtn').addEventListener('click', function(){
+    var data = {
+      profile:{
+        name: document.getElementById('profName').innerText.trim(),
+        bio: document.getElementById('profBio').innerText.trim(),
+        link: document.getElementById('profLink').innerText.trim(),
+        handle: document.getElementById('topHandle').childNodes[0].textContent.trim(),
+        followers: document.getElementById('followersNum').innerText.trim(),
+        following: document.getElementById('followingNum').innerText.trim(),
+        avatar: document.getElementById('avatarImg').src || ''
+      },
+      posts: state.posts, highlights: state.highlights, theme: state.theme,
+      exportedAt: new Date().toISOString()
+    };
+    var blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var dateStamp = new Date().toISOString().slice(0,10);
+    a.href = url;
+    a.download = 'ig-grid-backup-'+dateStamp+'.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    var m = document.getElementById('backupMsg');
+    m.textContent = 'Downloaded ✓'; m.className = 'status-msg ok';
+    setTimeout(function(){ m.textContent=''; m.className='status-msg'; }, 2500);
+  });
+
+  document.getElementById('importGridBtn').addEventListener('click', function(){
+    document.getElementById('importGridFile').click();
+  });
+  document.getElementById('importGridFile').addEventListener('change', function(){
+    var file = this.files[0];
+    if(!file) return;
+    var m = document.getElementById('backupMsg');
+    var reader = new FileReader();
+    reader.onload = function(e){
+      try{
+        var data = JSON.parse(e.target.result);
+        if(!confirm('This will replace your current grid, profile, and highlights with the backup. Continue?')) return;
+        state.posts = data.posts || [];
+        state.highlights = data.highlights || [];
+        state.theme = data.theme || {};
+        var p = data.profile || {};
+        document.getElementById('profName').innerText = p.name || 'Your Name';
+        document.getElementById('profBio').innerText = p.bio || '';
+        document.getElementById('profLink').innerText = p.link || '';
+        document.getElementById('followersNum').innerText = p.followers || '0';
+        document.getElementById('followingNum').innerText = p.following || '0';
+        document.getElementById('topHandle').childNodes[0].textContent = (p.handle || 'your.handle') + ' ';
+        if(p.avatar){
+          document.getElementById('avatarImg').src = p.avatar;
+          document.getElementById('avatarImg').style.display = 'block';
+          document.getElementById('avatarInitial').style.display = 'none';
+        }
+        applyTheme(state.theme);
+        [['c-bg','bg'],['c-surface','surface'],['c-border','border'],['c-text','text'],['c-accent','accent']].forEach(function(pair){
+          if(state.theme[pair[1]]) document.getElementById(pair[0]).value = state.theme[pair[1]];
+        });
+        render(); renderHighlights(); save(true);
+        m.textContent = 'Backup restored ✓'; m.className = 'status-msg ok';
+      }catch(err){
+        m.textContent = 'Could not read that file — make sure it\'s a backup exported from this widget.'; m.className = 'status-msg';
+      }
+      setTimeout(function(){ m.textContent=''; m.className='status-msg'; }, 3000);
+    };
+    reader.readAsText(file);
+    this.value = '';
+  });
+
+  // ---- bulk import (no header dependency — manual column mapping) ----
+  function parseGrid(text){
     var delim = text.indexOf('\t') !== -1 ? '\t' : ',';
     var lines = text.split(/\r\n|\r|\n/).filter(function(l){ return l.trim().length; });
-    if(!lines.length) return [];
-
     function splitLine(line){
-      if(delim === '\t') return line.split('\t');
-      // basic quoted-CSV aware split
+      if(delim === '\t') return line.split('\t').map(function(c){ return c.trim(); });
       var out = [], cur = '', inQuotes = false;
       for(var i=0;i<line.length;i++){
         var ch = line[i];
@@ -728,70 +808,94 @@
       out.push(cur);
       return out.map(function(c){ return c.trim().replace(/^"|"$/g,''); });
     }
-
-    var header = splitLine(lines[0]).map(function(h){ return h.trim().toLowerCase(); });
-    var rows = lines.slice(1).map(splitLine);
-
-    function findCol(names){
-      for(var i=0;i<header.length;i++){
-        for(var j=0;j<names.length;j++){
-          if(header[i].indexOf(names[j]) !== -1) return i;
-        }
-      }
-      return -1;
-    }
-    var iUrl = findCol(['image','url','media']);
-    var iTitle = findCol(['title','name']);
-    var iCaption = findCol(['caption','notes','description']);
-    var iDate = findCol(['publish date','date']);
-    var iStatus = findCol(['status']);
-
-    return rows.map(function(r){
-      var statusRaw = (iStatus !== -1 ? r[iStatus] : '').toLowerCase();
-      var status = ['idea','draft','scheduled','live'].filter(function(s){ return statusRaw.indexOf(s) !== -1; })[0] || 'idea';
-      var dateRaw = iDate !== -1 ? (r[iDate]||'') : '';
-      var parsedDate = '';
-      var d = new Date(dateRaw);
-      if(dateRaw && !isNaN(d)) parsedDate = d.toISOString().slice(0,10);
-      return {
-        url: iUrl !== -1 ? (r[iUrl]||'') : '',
-        title: iTitle !== -1 ? (r[iTitle]||'') : '',
-        caption: iCaption !== -1 ? (r[iCaption]||'') : '',
-        date: parsedDate,
-        status: status
-      };
-    }).filter(function(p){ return p.title || p.caption || p.url; });
+    return lines.map(splitLine);
   }
 
-  var pendingImport = [];
-  document.getElementById('importBtn').addEventListener('click', function(){
-    var text = document.getElementById('importText').value;
-    pendingImport = parseDelimitedText(text);
+  var parsedGrid = [];
+  var FIELD_OPTIONS = [
+    ['ignore','Ignore this column'],
+    ['title','Title'],
+    ['caption','Caption'],
+    ['status','Status'],
+    ['date','Date'],
+    ['url','Image / Video URL']
+  ];
+
+  function guessField(sampleValues){
+    var joined = sampleValues.join(' ').toLowerCase();
+    if(/^https?:\/\//.test(sampleValues[0]||'') || /\.(jpg|jpeg|png|gif|mp4|webm|mov)/i.test(joined)) return 'url';
+    if(['idea','draft','scheduled','live'].some(function(s){ return joined.indexOf(s) !== -1; })) return 'status';
+    if(sampleValues.some(function(v){ var d = new Date(v); return v && !isNaN(d) && /\d/.test(v); })) return 'date';
+    return 'ignore';
+  }
+
+  function renderImportPreview(){
     var preview = document.getElementById('importPreview');
-    if(!pendingImport.length){
-      preview.innerHTML = '<p style="font-size:12px;opacity:.7;">Nothing recognisable found — check that you copied the header row along with your data.</p>';
+    if(!parsedGrid.length){
+      preview.innerHTML = '<p style="font-size:12px;opacity:.7;">Nothing found — make sure you copied at least one cell of data.</p>';
       return;
     }
-    var rowsHtml = pendingImport.slice(0,8).map(function(p){
-      return '<div class="post-row"><div class="info"><div class="t">'+(p.title||p.caption||'Untitled')+'</div>' +
-        '<div class="meta">'+p.status+(p.date?' · '+p.date:'')+(p.url?'':' · no image URL yet')+'</div></div></div>';
-    }).join('');
-    preview.innerHTML =
-      '<p style="font-size:12.5px;font-weight:600;">Found '+pendingImport.length+' row'+(pendingImport.length===1?'':'s')+':</p>' +
-      '<div class="post-list">'+rowsHtml+'</div>' +
-      (pendingImport.length > 8 ? '<p style="font-size:11px;opacity:.6;">+ '+(pendingImport.length-8)+' more</p>' : '') +
-      '<div class="btn-row" style="margin-top:10px;"><button class="btn btn-primary" id="confirmImportBtn">Import all '+pendingImport.length+'</button></div>';
+    var skipFirst = document.getElementById('skipHeaderChk') ? document.getElementById('skipHeaderChk').checked : false;
+    var colCount = Math.max.apply(null, parsedGrid.map(function(r){ return r.length; }));
+    var dataRows = skipFirst ? parsedGrid.slice(1) : parsedGrid;
+
+    var mapHtml = '<div style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">' +
+      '<input type="checkbox" id="skipHeaderChk" '+(skipFirst?'checked':'')+'> First row is a header (skip it)</label></div>';
+
+    mapHtml += '<p style="font-size:12.5px;font-weight:600;margin-bottom:6px;">What is each column?</p>';
+    for(var c=0;c<colCount;c++){
+      var samples = parsedGrid.slice(skipFirst?1:0, (skipFirst?1:0)+3).map(function(r){ return r[c]||''; });
+      var guess = guessField(samples);
+      mapHtml += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">' +
+        '<select class="colMap" data-col="'+c+'" style="width:140px;padding:5px 6px;border:1px solid var(--p-border);border-radius:5px;font-size:11.5px;background:var(--p-bg);color:var(--p-text);">' +
+        FIELD_OPTIONS.map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===guess?' selected':'')+'>'+o[1]+'</option>'; }).join('') +
+        '</select>' +
+        '<span style="font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">e.g. '+ (samples[0] ? samples[0].slice(0,40) : '(empty)') +'</span>' +
+        '</div>';
+    }
+    mapHtml += '<div class="btn-row" style="margin-top:8px;"><button class="btn btn-primary" id="confirmImportBtn">Import '+dataRows.length+' row'+(dataRows.length===1?'':'s')+'</button></div>';
+    preview.innerHTML = mapHtml;
+
+    document.getElementById('skipHeaderChk').addEventListener('change', renderImportPreview);
+
     document.getElementById('confirmImportBtn').addEventListener('click', function(){
-      pendingImport.forEach(function(p){
-        state.posts.push({
-          url: p.url || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="%23efefef"/></svg>',
-          title: p.title, caption: p.caption, date: p.date, status: p.status
+      var mapping = {};
+      document.querySelectorAll('.colMap').forEach(function(sel){
+        mapping[sel.dataset.col] = sel.value;
+      });
+      var rowsToImport = skipFirst ? parsedGrid.slice(1) : parsedGrid;
+      var imported = 0;
+      rowsToImport.forEach(function(r){
+        var post = {url:'', title:'', caption:'', date:'', status:'idea'};
+        Object.keys(mapping).forEach(function(colIdx){
+          var field = mapping[colIdx];
+          if(field === 'ignore') return;
+          var val = r[colIdx] || '';
+          if(field === 'status'){
+            var m = ['idea','draft','scheduled','live'].filter(function(s){ return val.toLowerCase().indexOf(s) !== -1; })[0];
+            if(m) post.status = m;
+          } else if(field === 'date'){
+            var d = new Date(val);
+            if(val && !isNaN(d)) post.date = d.toISOString().slice(0,10);
+          } else {
+            post[field] = val;
+          }
         });
+        if(!post.title && !post.caption && !post.url) return;
+        if(!post.url) post.url = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="%23efefef"/></svg>';
+        state.posts.push(post);
+        imported++;
       });
       render(); save(true);
       document.getElementById('importText').value = '';
-      preview.innerHTML = '<p style="font-size:12px;color:#5a8a5a;">Imported ✓ — check the Post List or Add / Edit tabs to fill in any missing images.</p>';
+      preview.innerHTML = '<p style="font-size:12px;color:#5a8a5a;">Imported '+imported+' ✓ — check the Post List or Add / Edit tabs to fill in anything missing.</p>';
     });
+  }
+
+  document.getElementById('importBtn').addEventListener('click', function(){
+    var text = document.getElementById('importText').value;
+    parsedGrid = parseGrid(text);
+    renderImportPreview();
   });
 
   render();
